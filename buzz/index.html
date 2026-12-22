@@ -53,6 +53,7 @@ const $=id=>document.getElementById(id);
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const room=(location.hash.slice(1)||new URLSearchParams(location.search).get("r")||"").replace(/[^a-zA-Z0-9_-]/g,"");
 const BASE="https://ntfy.sh/";
+const DEFAULT=["الفريق الأحمر","الفريق الأخضر","الفريق البرتقالي","الفريق البنفسجي"];
 let S=null,team=null,me=Math.random().toString(36).slice(2,10),lastKey="";
 try{const t=localStorage.getItem("bz-team-"+room);if(t!==null&&t!=="")team=+t}catch(e){}
 
@@ -60,13 +61,14 @@ function send(obj){return fetch(BASE+room,{method:"POST",body:JSON.stringify(obj
 function show(id){["noRoom","pick","play"].forEach(s=>$(s).classList.toggle("hide",s!==id))}
 function render(){
   if(!room){show("noRoom");return}
-  const names=S&&Array.isArray(S.names)?S.names.map(n=>String(n).slice(0,30)):[];
+  const names=S&&Array.isArray(S.names)?S.names.map(n=>String(n).slice(0,30)):DEFAULT;
   if(team===null||team>=names.length){
-    show("pick");$("pickNote").textContent=names.length?"اختاروا فريقكم مرة وحدة، وبعدها يصير التلفون جرسًا":"ننتظر شاشة المسابقة…";
+    show("pick");$("pickNote").textContent=S?"اختاروا فريقكم، وبعدها يصير التلفون جرسًا":"اختاروا فريقكم (ستتحدث الأسماء عند اتصال الشاشة)";
     $("teams").innerHTML=names.map((n,k)=>`<button data-t="${k}" style="background:var(--t${k%8})">${esc(n)}</button>`).join("");
     return;
   }
   show("play");
+  if(!S){$("myTeam").textContent=names[team];$("myTeam").style.background=`var(--t${team%8})`;$("st").textContent="⏳ بانتظار اتصال شاشة المسابقة…";$("bell").disabled=true;$("bell").style.background=`var(--t${team%8})`;return}
   $("myTeam").textContent=names[team];$("myTeam").style.background=`var(--t${team%8})`;
   const bell=$("bell");bell.style.background=`var(--t${team%8})`;
   const tried=Array.isArray(S.tried)?S.tried:[];
