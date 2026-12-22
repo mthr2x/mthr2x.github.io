@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>جرس صناديق المعرفة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1c1024;--ink:#f3ecf2;--mut:#b9a9be;--gold:#f2b632;--t0:#e0334f;--t1:#14a3a0;--t2:#d98a06;--t3:#5b5bd6;--t4:#2f9e44;--t5:#c2257a;--t6:#0b7fb3;--t7:#8a5a2b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font-family:"Readex Pro",Tahoma,sans-serif}
+.app{min-height:100svh;display:grid;align-content:center;gap:18px;padding:20px;text-align:center;max-width:520px;margin:0 auto}
+h1{font-size:28px;margin:0}
+.mut{color:var(--mut);font-size:15px;margin:0}
+.pick{display:grid;gap:12px}
+.pick button{min-height:78px;border:0;border-radius:22px;color:#fff;font:700 24px "Readex Pro",sans-serif;cursor:pointer}
+.bell{width:min(80vw,340px);aspect-ratio:1;border-radius:50%;border:0;margin:0 auto;color:#fff;font:700 clamp(36px,11vw,56px) "Readex Pro",sans-serif;box-shadow:inset 0 -16px 0 rgba(0,0,0,.25),0 20px 40px -10px rgba(0,0,0,.7);transition:transform .08s,filter .2s;cursor:pointer;touch-action:manipulation}
+.bell:active{transform:scale(.94) translateY(5px)}
+.bell[disabled]{filter:grayscale(.85) brightness(.6)}
+.bell.live{animation:glow 1s infinite}
+@keyframes glow{50%{box-shadow:inset 0 -16px 0 rgba(0,0,0,.25),0 0 0 18px rgba(242,182,50,.35)}}
+.st{font-size:clamp(22px,6.5vw,30px);font-weight:700;min-height:2.6em;display:grid;place-items:center}
+.team{display:inline-block;color:#fff;border-radius:99px;padding:6px 18px;font-weight:700}
+.link{background:none;border:2px solid #3a2f40;color:var(--ink);border-radius:14px;padding:10px 18px;font:inherit;cursor:pointer;justify-self:center}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main class="app">
+  <section id="noRoom" class="hide"><h1>🔔</h1><p class="st">امسحوا الباركود الظاهر على شاشة المسابقة</p></section>
+
+  <section id="pick" class="hide" style="display:grid;gap:16px">
+    <h1>🔔 اختاروا فريقكم</h1>
+    <p class="mut" id="pickNote">ننتظر شاشة المسابقة…</p>
+    <div class="pick" id="teams"></div>
+  </section>
+
+  <section id="play" class="hide" style="display:grid;gap:18px">
+    <div><span class="team" id="myTeam"></span></div>
+    <div class="st" id="st">انتظروا السؤال…</div>
+    <button class="bell" id="bell" disabled>اضغط!</button>
+    <button class="link" id="change">تغيير الفريق</button>
+  </section>
+  <p class="mut" id="net"></p>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const room=(location.hash.slice(1)||new URLSearchParams(location.search).get("r")||"").replace(/[^a-zA-Z0-9_-]/g,"");
+const BASE="https://ntfy.sh/";
+let S=null,team=null,me=Math.random().toString(36).slice(2,10),lastKey="";
+try{const t=localStorage.getItem("bz-team-"+room);if(t!==null&&t!=="")team=+t}catch(e){}
+
+function send(obj){return fetch(BASE+room,{method:"POST",body:JSON.stringify(obj)}).catch(()=>{})}
+function show(id){["noRoom","pick","play"].forEach(s=>$(s).classList.toggle("hide",s!==id))}
+function render(){
+  if(!room){show("noRoom");return}
+  const names=S&&Array.isArray(S.names)?S.names.map(n=>String(n).slice(0,30)):[];
+  if(team===null||team>=names.length){
+    show("pick");$("pickNote").textContent=names.length?"اختاروا فريقكم مرة وحدة، وبعدها يصير التلفون جرسًا":"ننتظر شاشة المسابقة…";
+    $("teams").innerHTML=names.map((n,k)=>`<button data-t="${k}" style="background:var(--t${k%8})">${esc(n)}</button>`).join("");
+    return;
+  }
+  show("play");
+  $("myTeam").textContent=names[team];$("myTeam").style.background=`var(--t${team%8})`;
+  const bell=$("bell");bell.style.background=`var(--t${team%8})`;
+  const tried=Array.isArray(S.tried)?S.tried:[];
+  let msg="انتظروا السؤال…",on=false;
+  if(S.ph==="q"&&S.armed&&!tried.includes(team)){msg="اضغطوا الآن! 🔔";on=true}
+  else if(S.ph==="q"&&S.ans===team)msg="✅ أنتم الأسرع! أجيبوا";
+  else if(S.ph==="q"&&S.ans!=null&&S.ans!==-1)msg=`سبقكم ${esc(names[S.ans]||"فريق آخر")} 😅`;
+  else if(S.ph==="q"&&tried.includes(team))msg="أجبتم عن هذا السؤال";
+  else if(S.ph==="ans")msg="الإجابة على الشاشة 👀";
+  $("st").innerHTML=msg;bell.disabled=!on;bell.classList.toggle("live",on);
+}
+$("teams").addEventListener("click",e=>{const b=e.target.closest("[data-t]");if(!b)return;team=+b.dataset.t;try{localStorage.setItem("bz-team-"+room,team)}catch(x){}send({k:"hi",team,me});render()});
+$("change").onclick=()=>{team=null;try{localStorage.removeItem("bz-team-"+room)}catch(x){}render()};
+$("bell").addEventListener("pointerdown",e=>{
+  e.preventDefault();if($("bell").disabled||team===null)return;
+  $("bell").disabled=true;$("st").textContent="تم الإرسال…";
+  try{navigator.vibrate&&navigator.vibrate(90)}catch(x){}
+  send({k:"buzz",team,me,q:S&&S.qk});
+});
+
+function listen(){
+  if(!room)return;
+  let es;try{es=new EventSource(BASE+room+"-s/sse?since=all")}catch(e){$("net").textContent="تعذّر الاتصال";return}
+  es.onopen=()=>{$("net").textContent="متصل ✓"};
+  es.onerror=()=>{$("net").textContent="جاري الاتصال…"};
+  es.onmessage=ev=>{try{const m=JSON.parse(ev.data);if(m.event!=="message")return;const d=JSON.parse(m.message);if(d&&d.k==="state"){S=d;render()}}catch(e){}};
+}
+render();listen();
+if(room)send(team!==null?{k:"hi",team,me}:{k:"ping",me});
+}
+</script>
+</body>
+</html>
