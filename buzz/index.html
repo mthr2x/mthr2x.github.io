@@ -52,12 +52,13 @@ h1{font-size:28px;margin:0}
 const $=id=>document.getElementById(id);
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const room=(location.hash.slice(1)||new URLSearchParams(location.search).get("r")||"").replace(/[^a-zA-Z0-9_-]/g,"");
-const BASE="https://ntfy.sh/";
+const BROKERS=["wss://broker.emqx.io:8084/mqtt","wss://broker.hivemq.com:8884/mqtt"];
+const TOP=x=>"sadeelquiz/"+room+"/"+x;let cli=null,queue=[];
 const DEFAULT=["الفريق الأحمر","الفريق الأخضر","الفريق البرتقالي","الفريق البنفسجي"];
 let S=null,team=null,me=Math.random().toString(36).slice(2,10),lastKey="";
 try{const t=localStorage.getItem("bz-team-"+room);if(t!==null&&t!=="")team=+t}catch(e){}
 
-function send(obj){return fetch(BASE+room,{method:"POST",body:JSON.stringify(obj)}).catch(()=>{})}
+function send(obj){const j=JSON.stringify(obj);if(cli&&cli.connected){try{cli.publish(TOP("in"),j,{qos:1})}catch(e){}}else queue.push(j)}
 function show(id){["noRoom","pick","play"].forEach(s=>$(s).classList.toggle("hide",s!==id))}
 function render(){
   if(!room){show("noRoom");return}
@@ -91,13 +92,23 @@ $("bell").addEventListener("pointerdown",e=>{
 
 function listen(){
   if(!room)return;
-  let es;try{es=new EventSource(BASE+room+"-s/sse?since=all")}catch(e){$("net").textContent="تعذّر الاتصال";return}
-  es.onopen=()=>{$("net").textContent="متصل ✓"};
-  es.onerror=()=>{$("net").textContent="جاري الاتصال…"};
-  es.onmessage=ev=>{try{const m=JSON.parse(ev.data);if(m.event!=="message")return;const d=JSON.parse(m.message);if(d&&d.k==="state"){S=d;render()}}catch(e){}};
+  const go=i=>{
+    if(i>=BROKERS.length)i=0;
+    $("net").textContent="جاري الاتصال…";
+    const c=mqtt.connect(BROKERS[i],{reconnectPeriod:0,connectTimeout:7000,clean:true});
+    let ok=false;
+    c.on("connect",()=>{ok=true;cli=c;$("net").textContent="متصل ✓";c.subscribe(TOP("state"),{qos:1});
+      queue.splice(0).forEach(j=>c.publish(TOP("in"),j,{qos:1}));send(team!==null?{k:"hi",team,me}:{k:"ping",me})});
+    c.on("message",(tp,msg)=>{try{const d=JSON.parse(String(msg));if(d&&d.k==="state"){S=d;render()}}catch(e){}});
+    c.on("close",()=>{if(cli===c)cli=null;try{c.end(true)}catch(e){};setTimeout(()=>go(ok?i:i+1),ok?1500:300)});
+    c.on("error",()=>{});
+  };
+  const sc=document.createElement("script");sc.src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js";
+  sc.onload=()=>go(0);
+  sc.onerror=()=>{const s2=document.createElement("script");s2.src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js";s2.onload=()=>go(0);s2.onerror=()=>{$("net").textContent="تعذّر الاتصال"};document.head.appendChild(s2)};
+  document.head.appendChild(sc);
 }
 render();listen();
-if(room)send(team!==null?{k:"hi",team,me}:{k:"ping",me});
 }
 </script>
 </body>
